@@ -254,7 +254,8 @@ export class CollapseController {
 
   private applyInner(url: URL): ApplyOutcome {
     const doc = this.doc;
-    const page = readListingPage(url, doc);
+    const path = listingPath(url.pathname);
+    const page = readListingPage(url, doc, { knownVisit: this.state?.pathname === path });
     if (!page) {
       // Forget the listing: coming back to it later is a navigation, not a re-render (agy, #16).
       clearPending(doc);
@@ -262,13 +263,13 @@ export class CollapseController {
       this.removeToggles(); // none may stay behind, inert, in a DOM React keeps (agy, #17)
       this.navigating = false;
       this.state = null;
-      this.exposedPath = null; // an exposure belongs to that visit only (agy, #20)
+      // Keep a watchdog exposure while the same listing-shaped URL is still rendering.
+      if (this.exposedPath !== path || detectPage(url).kind === 'other') this.exposedPath = null;
       this.disconnect();
       return 'not-listing';
     }
     const listing = query('listing', doc)?.element ?? null;
     const signature = signatureOf(listing, page.owner, page.repo);
-    const path = listingPath(url.pathname);
     const navigated = this.state?.pathname !== path;
 
     // Soft navigation fires before React renders the new listing (ref-docs/research-update-

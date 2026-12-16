@@ -51,8 +51,11 @@ Implemented in `src/github/selectors.ts` (T-GNR-101), which the table must match
 | The extension's own toggle         | `[data-gnr="toggle"]`                                                                                                                                     | --                                                                                                                                                                                                                          |
 
 If neither code-view marker matches, a listing-shaped URL together with a recognized listing
-container and latest-commit header also confirms the page. The listing container is not itself a
-code-view selector, so it cannot become the observation root for a separately rendered commit bar.
+container and latest-commit header also confirms the page. For recovery, the collapse controller
+accepts either structural hook alone or a known visit to the same listing while both hooks are
+temporarily absent. This keeps incomplete listings observable without installing a toggle or hiding
+files until both hooks are present. The listing container is not itself a code-view selector, so it
+cannot become the observation root for a separately rendered commit bar.
 
 ### 2.1 The header line
 

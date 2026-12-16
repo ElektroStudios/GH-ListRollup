@@ -11,6 +11,7 @@
  */
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { watchNavigation } from '@/github/nav';
+import { findHeaderLine } from '@/github/header';
 import { detectPage, listingPath } from '@/github/page';
 import { closest, query } from '@/github/selectors';
 import { log } from '@/log';
@@ -54,14 +55,15 @@ export function startLifecycle(
     }, WATCHDOG_MS);
   }
 
-  // 2. First apply: as soon as the listing exists, and in any case at DOMContentLoaded. The document
-  // observer runs only on listing-shaped URLs and for at most the watchdog's 4 seconds; soft
-  // navigations reach listings through their own signals (agy, #16).
-  if (query('listing', doc)) {
+  // 2. First apply: as soon as the listing or its header exists, and in any case at DOMContentLoaded.
+  // The document observer runs only on listing-shaped URLs and for at most the watchdog's 4 seconds;
+  // soft navigations reach listings through their own signals (agy, #16).
+  const hasListingEvidence = () => query('listing', doc) || findHeaderLine(doc);
+  if (listingShaped && hasListingEvidence()) {
     controller.schedule();
   } else if (listingShaped) {
     const first = new MutationObserver(() => {
-      if (!query('listing', doc)) return;
+      if (!hasListingEvidence()) return;
       first.disconnect();
       controller.schedule();
     });

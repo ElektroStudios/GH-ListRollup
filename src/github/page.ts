@@ -98,16 +98,28 @@ export interface ListingPage {
  * Reads the listing page at `url` from `doc`, or returns `null` when this is not a code-view listing
  * page at all. Never throws on unexpected markup: every step that cannot be completed leaves `ref`
  * (and, for the breadcrumb, `path`) `null`, which disables Level 2 on the page but not Level 1.
+ * The collapse controller may opt into recovery of incomplete listings. A known visit must refer
+ * to this same listing path; callers that only inspect the DOM retain the strict confidence gate.
  */
-export function readListingPage(url: URL, doc: Document): ListingPage | null {
+export function readListingPage(
+  url: URL,
+  doc: Document,
+  recovery?: { knownVisit: boolean },
+): ListingPage | null {
   const info = detectPage(url);
   if (info.kind === 'other' || info.owner === undefined || info.repo === undefined) return null;
   const listing = query('listing', doc)?.element ?? null;
   // Newer GitHub layouts can omit the React wrapper and route-controller metadata.
-  // If neither the legacy nor the root route-pattern gate matches, require both a
-  // directory listing and a recognizable commit header on the listing-shaped URL.
   // Keep the listing itself out of codeView so it never becomes the observer root.
-  if (!query('codeView', doc) && (!listing || !findHeaderLine(doc))) return null;
+  if (!query('codeView', doc)) {
+    const header = findHeaderLine(doc);
+    if (!listing || !header) {
+      // A partial DOM can still be rendering. Keep the controller's recovery observer alive
+      // when either structural hook exists, or when both disappear during a known visit.
+      // The controller independently requires both hooks before installing the toggle.
+      if (!recovery || (!listing && !header && !recovery.knownVisit)) return null;
+    }
+  }
   const { owner, repo } = info;
   // Folder evidence, any one suffices: the parent link, the breadcrumb, or the folder-name heading.
   // Only if all of them fail at every rank does a folder page read as a root, and then its ref

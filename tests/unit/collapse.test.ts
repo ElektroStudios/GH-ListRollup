@@ -56,6 +56,14 @@ const applied = (name: string, url?: string) => {
 
 const LISTINGS = ['root', 'folder', 'root-logged-in', 'folder-logged-in', 'folder-deep'] as const;
 
+function removeCodeViewMarkers(doc: Document): void {
+  for (const app of doc.querySelectorAll('react-app[app-name="code-view"]')) {
+    app.removeAttribute('app-name');
+  }
+  for (const meta of doc.querySelectorAll('meta[name="route-controller"]')) meta.remove();
+  for (const meta of doc.querySelectorAll('meta[name="route-pattern"]')) meta.remove();
+}
+
 describe('toggle and controller (T-GNR-105)', () => {
   it.each(LISTINGS)('%s: one toggle, collapsed by default, in the header line', (name) => {
     const { doc, outcome } = applied(name);
@@ -278,6 +286,97 @@ describe('lifecycle (T-GNR-106)', () => {
       expect(controller.current?.expanded).toBe(false);
       expect(collapsed(doc)).toBe(true);
       toggle(doc).click();
+      expect(collapsed(doc)).toBe(false);
+    },
+  );
+
+  it.each(['root', 'folder'])(
+    '%s: a late header on a markerless page is recovered without a late collapse',
+    async (name) => {
+      const doc = loadHtmlFixture(name);
+      removeCodeViewMarkers(doc);
+      const row = findHeaderLine(doc)?.insertionPoint;
+      const parent = row?.parentElement;
+      if (!row || !parent) throw new Error('no header');
+      row.remove();
+
+      const outcomes: string[] = [];
+      startLifecycle(ctx, doc, (o) => outcomes.push(o));
+      await nextFrame();
+      expect(outcomes).toContain('no-header');
+      expect(collapsed(doc)).toBe(false);
+      expect(toggles(doc).length).toBe(0);
+
+      parent.prepend(row);
+      await Promise.resolve();
+      await nextFrame();
+      await nextFrame();
+      expect(toggles(doc).length).toBe(1);
+      expect(toggle(doc).getAttribute('aria-expanded')).toBe('true');
+      expect(collapsed(doc)).toBe(false);
+    },
+  );
+
+  it('a markerless page with only its header is observed until its listing renders', async () => {
+    const doc = loadHtmlFixture('folder');
+    removeCodeViewMarkers(doc);
+    const held = listing(doc);
+    const parent = held.parentElement;
+    if (!parent) throw new Error('no listing parent');
+    held.remove();
+
+    const outcomes: string[] = [];
+    startLifecycle(ctx, doc, (o) => outcomes.push(o));
+    await nextFrame();
+    expect(outcomes).toContain('no-listing');
+    expect(collapsed(doc)).toBe(false);
+    parent.appendChild(held);
+    await Promise.resolve();
+    await nextFrame();
+    await nextFrame();
+    expect(toggles(doc).length).toBe(1);
+    expect(toggle(doc).getAttribute('aria-expanded')).toBe('true');
+    expect(collapsed(doc)).toBe(false);
+  });
+
+  it.each(['root', 'folder'])(
+    '%s: a markerless visit survives separate listing and header unmounts',
+    async (name) => {
+      const doc = loadHtmlFixture(name);
+      removeCodeViewMarkers(doc);
+      const outcomes: string[] = [];
+      startLifecycle(ctx, doc, (o) => outcomes.push(o));
+      await nextFrame();
+      expect(collapsed(doc)).toBe(true);
+
+      const held = listing(doc);
+      const listingParent = held.parentElement;
+      const row = findHeaderLine(doc)?.insertionPoint;
+      const headerParent = row?.parentElement;
+      if (!listingParent || !row || !headerParent) throw new Error('incomplete fixture');
+
+      held.remove();
+      row.remove();
+      await Promise.resolve();
+      await nextFrame();
+      await nextFrame();
+      expect(outcomes).toContain('no-listing');
+      expect(toggles(doc).length).toBe(0);
+      expect(collapsed(doc)).toBe(false);
+
+      listingParent.appendChild(held);
+      await Promise.resolve();
+      await nextFrame();
+      await nextFrame();
+      expect(outcomes).toContain('no-header');
+      expect(collapsed(doc)).toBe(false);
+
+      headerParent.prepend(row);
+      await Promise.resolve();
+      await nextFrame();
+      await nextFrame();
+      expect(toggles(doc).length).toBe(1);
+      expect(toggle(doc).getAttribute('aria-expanded')).toBe('true');
       expect(collapsed(doc)).toBe(false);
     },
   );
