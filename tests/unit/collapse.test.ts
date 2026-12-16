@@ -253,6 +253,48 @@ describe('lifecycle (T-GNR-106)', () => {
     expect(collapsed(doc)).toBe(true);
   });
 
+  it.each(['root', 'folder'])(
+    '%s: restores the toggle when hydration replaces the entire observed scope',
+    async (name) => {
+      const doc = loadHtmlFixture(name);
+      const { controller } = startLifecycle(ctx, doc);
+      await nextFrame();
+      expect(toggles(doc).length).toBe(1);
+
+      let scope = findHeaderLine(doc)?.box;
+      while (scope && !scope.contains(listing(doc))) {
+        scope = scope.parentElement ?? undefined;
+      }
+      if (!scope || scope === doc.documentElement) throw new Error('no replaceable scope');
+      const fresh = scope.cloneNode(true) as Element;
+      fresh.querySelector('[data-gnr="toggle"]')?.remove();
+      scope.replaceWith(fresh);
+      expect(toggles(doc).length).toBe(0);
+
+      await Promise.resolve();
+      await nextFrame();
+      await nextFrame();
+      expect(toggles(doc).length).toBe(1);
+      expect(controller.current?.expanded).toBe(false);
+      expect(collapsed(doc)).toBe(true);
+      toggle(doc).click();
+      expect(collapsed(doc)).toBe(false);
+    },
+  );
+
+  it('ignores mutations outside the observed listing scope', async () => {
+    const doc = loadHtmlFixture('root');
+    const { controller } = startLifecycle(ctx, doc);
+    await nextFrame();
+    const before = controller.current?.rerenders;
+    doc.head.appendChild(doc.createElement('meta'));
+    await Promise.resolve();
+    await nextFrame();
+    expect(controller.current?.rerenders).toBe(before);
+    expect(toggles(doc).length).toBe(1);
+    expect(collapsed(doc)).toBe(true);
+  });
+
   it('the re-render observer stops after its budget', async () => {
     const doc = loadHtmlFixture('root');
     const apply = vi.fn();
