@@ -8,6 +8,7 @@
 import { query } from './selectors';
 import { readBreadcrumbPath } from './breadcrumb';
 import { classifyRows } from './rows';
+import { findHeaderLine } from './header';
 
 export type PageKind = 'repo-root' | 'repo-tree' | 'other';
 
@@ -101,12 +102,13 @@ export interface ListingPage {
 export function readListingPage(url: URL, doc: Document): ListingPage | null {
   const info = detectPage(url);
   if (info.kind === 'other' || info.owner === undefined || info.repo === undefined) return null;
-  // The code-view gate. Its fallback (the route-controller meta) only counts together with the
-  // listing-shaped URL that detectPage has just confirmed (docs/dom-integration.md section 2).
-  if (!query('codeView', doc)) return null;
-  const { owner, repo } = info;
-
   const listing = query('listing', doc)?.element ?? null;
+  // Newer GitHub layouts can omit the React wrapper and route-controller metadata.
+  // If neither the legacy nor the root route-pattern gate matches, require both a
+  // directory listing and a recognizable commit header on the listing-shaped URL.
+  // Keep the listing itself out of codeView so it never becomes the observer root.
+  if (!query('codeView', doc) && (!listing || !findHeaderLine(doc))) return null;
+  const { owner, repo } = info;
   // Folder evidence, any one suffices: the parent link, the breadcrumb, or the folder-name heading.
   // Only if all of them fail at every rank does a folder page read as a root, and then its ref
   // would come out as `<ref>/<path>` (agy review, #14); hence several independent hooks.

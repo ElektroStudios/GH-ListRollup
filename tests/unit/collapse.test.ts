@@ -69,6 +69,27 @@ describe('toggle and controller (T-GNR-105)', () => {
     expect(findHeaderLine(doc)?.insertionPoint.firstElementChild).toBe(button);
   });
 
+  it.each(['root', 'folder'])(
+    '%s: collapses and toggles without legacy code-view markup or route metadata',
+    (name) => {
+      const doc = loadHtmlFixture(name);
+      for (const app of doc.querySelectorAll('react-app[app-name="code-view"]')) {
+        app.removeAttribute('app-name');
+      }
+      for (const meta of doc.querySelectorAll('meta[name="route-controller"]')) meta.remove();
+      for (const meta of doc.querySelectorAll('meta[name="route-pattern"]')) meta.remove();
+      expect(query('codeView', doc)).toBeNull();
+      const controller = new CollapseController(ctx, doc);
+      expect(controller.apply(new URL(fixtureUrl(name)))).toBe('applied');
+      expect(toggles(doc).length).toBe(1);
+      expect(collapsed(doc)).toBe(true);
+      toggle(doc).click();
+      expect(collapsed(doc)).toBe(false);
+      toggle(doc).click();
+      expect(collapsed(doc)).toBe(true);
+    },
+  );
+
   it('a click expands, a second click collapses, and aria-expanded follows', () => {
     const { doc } = applied('root');
     const button = toggle(doc);
